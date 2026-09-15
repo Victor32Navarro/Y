@@ -104,37 +104,6 @@
       <span class="font-display font-700 text-2xl tracking-tight">Y</span>
       <span class="font-display font-700 text-2xl tracking-tight text-accent">-Price</span>
     </div>
-    <div class="relative">
-      <button id="api-key-toggle"
-        class="text-xs px-3 py-2 rounded-lg border border-line hover:border-accent
-               text-neutral-300 hover:text-white transition-colors flex items-center gap-2">
-        <span id="api-key-dot" class="w-1.5 h-1.5 rounded-full bg-neutral-600"></span>
-        <span id="api-key-label">API klíč</span>
-      </button>
-      <div id="api-key-panel"
-        class="hidden absolute right-0 mt-2 w-80 bg-card border border-line
-               rounded-xl p-4 shadow-2xl z-20">
-        <p class="text-xs text-neutral-400 mb-2 leading-relaxed">
-          Google Gemini API klíč se ukládá jen v tomto prohlížeči
-          (<code class="text-neutral-300">localStorage</code>) a posílá se
-          přímo na Google — nikam jinam.
-        </p>
-        <input id="api-key-input" type="password" placeholder="AIza..."
-          class="field mb-2" autocomplete="off">
-        <div class="flex gap-2">
-          <button id="api-key-save" class="btn-primary flex-1 !py-2 !text-xs">Uložit</button>
-          <button id="api-key-clear"
-            class="text-xs px-3 py-2 rounded-lg border border-line text-neutral-400
-                   hover:text-white hover:border-accent transition-colors">
-            Smazat
-          </button>
-        </div>
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"
-          class="block mt-3 text-[11px] text-accent-soft hover:underline">
-          Získat klíč na aistudio.google.com →
-        </a>
-      </div>
-    </div>
   </header>
 
   <!-- Hero / search -->
@@ -269,68 +238,6 @@
     'New Balance 550', 'Carhartt WIP Detroit Jacket',
   ];
 
-  // Bazary a P2P inzerce — nikdy nesmí projít do výsledků.
-  const BANNED_KEYWORDS = [
-    'vinted', 'bazoš', 'bazos', 'sbazar', 'aukro',
-    'facebook.com/marketplace', 'marketplace.facebook',
-    'olx.cz', 'olx.sk', 'craigslist', 'kleinanzeigen', 'depop',
-  ];
-
-  const GEMINI_MODEL = 'gemini-flash-latest';
-  const GEMINI_URL =
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const API_KEY_STORAGE = 'yprice_gemini_api_key';
-
-  // ===========================================================================
-  // API KLÍČ (localStorage)
-  // ===========================================================================
-
-  const apiKeyToggle = document.getElementById('api-key-toggle');
-  const apiKeyPanel = document.getElementById('api-key-panel');
-  const apiKeyInput = document.getElementById('api-key-input');
-  const apiKeySave = document.getElementById('api-key-save');
-  const apiKeyClear = document.getElementById('api-key-clear');
-  const apiKeyDot = document.getElementById('api-key-dot');
-  const apiKeyLabel = document.getElementById('api-key-label');
-
-  function getApiKey() {
-    return localStorage.getItem(API_KEY_STORAGE) || '';
-  }
-
-  function refreshApiKeyStatus() {
-    const key = getApiKey();
-    if (key) {
-      apiKeyDot.className = 'w-1.5 h-1.5 rounded-full bg-accent';
-      apiKeyLabel.textContent = 'Klíč nastaven';
-      apiKeyInput.value = key;
-    } else {
-      apiKeyDot.className = 'w-1.5 h-1.5 rounded-full bg-neutral-600';
-      apiKeyLabel.textContent = 'API klíč';
-      apiKeyInput.value = '';
-    }
-  }
-
-  apiKeyToggle.addEventListener('click', () => {
-    apiKeyPanel.classList.toggle('hidden');
-  });
-  document.addEventListener('click', (e) => {
-    if (!apiKeyPanel.contains(e.target) && e.target !== apiKeyToggle) {
-      apiKeyPanel.classList.add('hidden');
-    }
-  });
-  apiKeySave.addEventListener('click', () => {
-    const value = apiKeyInput.value.trim();
-    if (value) localStorage.setItem(API_KEY_STORAGE, value);
-    refreshApiKeyStatus();
-    apiKeyPanel.classList.add('hidden');
-  });
-  apiKeyClear.addEventListener('click', () => {
-    localStorage.removeItem(API_KEY_STORAGE);
-    refreshApiKeyStatus();
-  });
-
-  refreshApiKeyStatus();
-
   // ===========================================================================
   // UI: naplnění selectů, chipů, barevných pilulek
   // ===========================================================================
@@ -417,146 +324,21 @@
   });
 
   // ===========================================================================
-  // PROMPT PRO GEMINI
+  // VOLÁNÍ SERVERLESS ENDPOINTU
   // ===========================================================================
 
-  function buildSystemPrompt() {
-    return `
-Jsi vyhledávací modul prémiového cenového srovnávače Y-Price pro tenisky,
-streetwear a doplňky.
-
-POVOLENÉ ZDROJE
-Hledej výhradně na oficiálních e-shopech značek a autorizovaných
-multibrandových obchodech s garancí pravosti, například: Footshop, StockX,
-GOAT, END. Clothing, Farfetch, Slam Jam, Luisaviaroma, Nike, Supreme,
-Snipes, BSTN, Zalando a podobné ověřené prodejce.
-
-ABSOLUTNÍ ZÁKAZ BAZARŮ A P2P INZERCE
-Nikdy nepoužívej a zcela ignoruj: Vinted, Bazoš, Sbazar, Aukro, Facebook
-Marketplace, OLX, Craigslist, Depop, eBay soukromé nabídky jednotlivců a
-jakékoli jiné bazary či inzertní portály. Pokud je jediný nalezený zdroj
-bazar, danou položku do odpovědi vůbec nezahrň.
-
-POŽADAVKY NA VÝSLEDEK
-- Vracej pouze nabídky, u kterých máš z vyhledávání důvod se domnívat, že
-  produkt je v tuto chvíli skladem a reálně koupitelný — ne vyprodané
-  položky a ne stránky, které vypadají jako nedostupné či smazané.
-  Berza na vědomí, že jde o odhad podle nejnovějších dostupných
-  informací z vyhledávání, ne o přímý dotaz do skladu obchodu.
-- Cenu vždy uváděj v korunách českých (CZK) jako celé číslo. Pokud obchod
-  zobrazuje jinou měnu, proveď přibližný přepočet na CZK.
-- Nikdy si cenu, obchod ani odkaz nevymýšlej — pokud si nejsi jistý, že jsi
-  nabídku opravdu našel vyhledáváním, tu položku vynech.
-- Do pole "availability" napiš krátký stav, např. "Skladem" nebo
-  "Omezené skladem", podle toho, co jsi při hledání zjistil.
-
-FORMÁT ODPOVĚDI
-Odpověz VÝHRADNĚ validním JSON polem, bez Markdownu, bez uvozovacích bloků
-a bez jakéhokoli textu navíc, přesně v tomto tvaru:
-
-[
-  {
-    "store": "Název obchodu",
-    "title": "Název produktu, jak ho obchod uvádí",
-    "price": 4200,
-    "url": "https://presna-adresa-produktu",
-    "availability": "Skladem"
-  }
-]
-
-Pokud nic ověřeného a skladem dostupného nenajdeš, vrať prázdné pole: []
-    `.trim();
-  }
-
-  function buildUserPrompt(query, filters) {
-    const lines = [`Dotaz: "${query}"`];
-    if (filters.brand) lines.push(`Preferovaná značka: ${filters.brand}`);
-    if (filters.category) lines.push(`Preferovaná kategorie: ${filters.category}`);
-    if (filters.colors && filters.colors.length) {
-      lines.push(`Preferovaná barva/barvy: ${filters.colors.join(', ')}`);
-    }
-    if (filters.priceMin != null) lines.push(`Minimální cena: ${filters.priceMin} Kč`);
-    if (filters.priceMax != null) lines.push(`Maximální cena: ${filters.priceMax} Kč`);
-    lines.push('Seřaď výsledné pole od nejnižší ceny po nejvyšší.');
-    return lines.join('\n');
-  }
-
-  // ===========================================================================
-  // VOLÁNÍ GEMINI + ZPRACOVÁNÍ ODPOVĚDI
-  // ===========================================================================
-
-  async function callGemini(apiKey, systemPrompt, userPrompt) {
-    let res;
-    try {
-      res = await fetch(GEMINI_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { temperature: 0.2 },
-        }),
-      });
-    } catch (err) {
-      throw new Error('Nepodařilo se spojit s Gemini API. Zkontroluj připojení.');
-    }
-
-    if (!res.ok) {
-      let detail = '';
-      try { detail = await res.text(); } catch (e) { /* ignore */ }
-      if (res.status === 400 || res.status === 403) {
-        throw new Error('Gemini API klíč vypadá neplatně nebo bez oprávnění.');
-      }
-      throw new Error(`Gemini API vrátilo chybu (${res.status}). ${detail.slice(0, 150)}`);
-    }
+  async function searchOffers(query, filters) {
+    const res = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, filters }),
+    });
 
     const data = await res.json();
-    const candidate = (data.candidates || [])[0];
-    const parts = (candidate && candidate.content && candidate.content.parts) || [];
-    const text = parts.map((p) => p.text || '').join('\n').trim();
-
-    if (!text) throw new Error('Gemini nevrátil žádnou odpověď.');
-    return text;
-  }
-
-  function parseOffersFromText(text) {
-    let cleaned = text.trim().replace(/```json/gi, '').replace(/```/g, '').trim();
-    const start = cleaned.indexOf('[');
-    const end = cleaned.lastIndexOf(']');
-    if (start !== -1 && end !== -1 && end > start) {
-      cleaned = cleaned.slice(start, end + 1);
+    if (!res.ok) {
+      throw new Error(data.error || 'Nastala chyba při komunikaci se serverem.');
     }
-    return JSON.parse(cleaned);
-  }
-
-  function containsBanned(value) {
-    const text = (value || '').toString().toLowerCase();
-    return BANNED_KEYWORDS.some((k) => text.includes(k));
-  }
-
-  function sanitizeOffers(rawOffers, filters) {
-    if (!Array.isArray(rawOffers)) return [];
-
-    return rawOffers
-      .filter((item) => item && typeof item === 'object')
-      .filter((item) => typeof item.price === 'number' && item.price > 0)
-      .filter((item) => typeof item.url === 'string' && item.url.startsWith('http'))
-      .filter((item) => !containsBanned(item.store) && !containsBanned(item.url)
-        && !containsBanned(item.title))
-      .filter((item) => filters.priceMin == null || item.price >= filters.priceMin)
-      .filter((item) => filters.priceMax == null || item.price <= filters.priceMax)
-      .map((item) => ({
-        store: String(item.store || '').trim(),
-        title: String(item.title || '').trim(),
-        price: Math.round(item.price),
-        url: String(item.url).trim(),
-        availability: String(item.availability || 'Skladem').trim(),
-      }))
-      .sort((a, b) => a.price - b.price);
+    return data.offers || [];
   }
 
   // ===========================================================================
@@ -663,15 +445,6 @@ Pokud nic ověřeného a skladem dostupného nenajdeš, vrať prázdné pole: []
   searchForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    const apiKey = getApiKey();
-    if (!apiKey) {
-      renderError(
-        'Nejdřív nastav Google Gemini API klíč (tlačítko „API klíč" v hlavičce).'
-      );
-      apiKeyPanel.classList.remove('hidden');
-      return;
-    }
-
     const query = queryInput.value.trim();
     if (!query) {
       renderError('Napiš, co hledáš — název modelu, značku, velikost…');
@@ -695,11 +468,7 @@ Pokud nic ověřeného a skladem dostupného nenajdeš, vrať prázdné pole: []
     renderLoading();
 
     try {
-      const systemPrompt = buildSystemPrompt();
-      const userPrompt = buildUserPrompt(query, filters);
-      const rawText = await callGemini(apiKey, systemPrompt, userPrompt);
-      const parsed = parseOffersFromText(rawText);
-      const offers = sanitizeOffers(parsed, filters);
+      const offers = await searchOffers(query, filters);
       renderResults(offers, query);
     } catch (err) {
       renderError(err.message || 'Nastala neočekávaná chyba.');
@@ -710,3 +479,4 @@ Pokud nic ověřeného a skladem dostupného nenajdeš, vrať prázdné pole: []
 </script>
 </body>
 </html>
+
